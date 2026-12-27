@@ -1,0 +1,12 @@
+{
+  "name": "quarantine-pilot-sandbox",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.50.0",
+    "@quarantine/playwright-reporter": "file:./vendor/quarantine-playwright-reporter-0.1.0.tgz"
+  }
+}

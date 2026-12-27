@@ -1,0 +1,63 @@
+name: Playwright CI (Tier 0 qctl)
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  checks: write
+
+jobs:
+  e2e:
+    name: Playwright E2E
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies & Chromium
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+
+      - name: Download pinned qctl binary
+        id: resolve-qctl
+        env:
+          QCTL_DOWNLOAD_URL: ${{ vars.QCTL_DOWNLOAD_URL }}
+          QCTL_SHA256: ${{ vars.QCTL_SHA256 }}
+        run: |
+          set -euo pipefail
+          TMP_BIN="$(mktemp "${RUNNER_TEMP:-/tmp}/qctl.XXXXXX")"
+          if ! curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --tlsv1.2 -o "$TMP_BIN" -- "$QCTL_DOWNLOAD_URL"; then
+            rm -f "$TMP_BIN"
+            exit 1
+          fi
+          if ! echo "${QCTL_SHA256}  ${TMP_BIN}" | sha256sum -c -; then
+            rm -f "$TMP_BIN"
+            exit 1
+          fi
+          chmod +x "$TMP_BIN"
+          echo "bin=$TMP_BIN" >> "$GITHUB_OUTPUT"
+
+      - name: Run Playwright via qctl
+        env:
+          QCTL_BIN: ${{ steps.resolve-qctl.outputs.bin }}
+          QUARANTINE_API_URL: ${{ vars.QUARANTINE_API_URL }}
+          QUARANTINE_API_KEY: ${{ secrets.QUARANTINE_API_KEY }}
+          QUARANTINE_REPO_ID: ${{ vars.QUARANTINE_REPO_ID }}
+          QUARANTINE_SUITE: web-e2e
+          QUARANTINE_REPORT_FORMAT: playwright-json
+          QUARANTINE_REPORT_PATH: test-results/results.json
+          QUARANTINE_GITHUB_CHECKS: "true"
+          QUARANTINE_GITHUB_TOKEN: ${{ github.token }}
+          QUARANTINE_GITHUB_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          QUARANTINE_DASHBOARD_URL: ${{ vars.QUARANTINE_DASHBOARD_URL }}
+          QUARANTINE_COMMAND: "npx playwright test --reporter=json"
+        run: |
+          exec "$QCTL_BIN" run
